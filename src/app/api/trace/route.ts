@@ -1,8 +1,10 @@
 import { NextResponse } from "next/server";
-import { getDemoSnapshot } from "@/lib/demo-loader";
+import { getActiveSnapshot } from "@/lib/snapshot-store";
+
+export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
-  const snapshot = getDemoSnapshot();
+  const snapshot = await getActiveSnapshot();
   const { searchParams } = new URL(request.url);
   const stage = searchParams.get("stage");
 

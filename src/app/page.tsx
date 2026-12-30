@@ -1,10 +1,11 @@
-import { getDemoSnapshot, getGoldenDataset } from "@/lib/demo-loader";
+import { getGoldenDataset } from "@/lib/demo-loader";
+import { getActiveSnapshot } from "@/lib/snapshot-store";
 import { WorkbenchClient } from "@/components/WorkbenchClient";
 
-export const dynamic = "force-static";
+export const dynamic = "force-dynamic";
 
-export default function HomePage() {
-  const snapshot = getDemoSnapshot();
+export default async function HomePage() {
+  const snapshot = await getActiveSnapshot();
   const goldenCases = getGoldenDataset();
 
   return <WorkbenchClient snapshot={snapshot} goldenCases={goldenCases} />;
