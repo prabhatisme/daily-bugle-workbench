@@ -100,6 +100,65 @@ export function estimateCostUsd(
   return Number(cost.toFixed(6));
 }
 
+const MAX_FEED_BYTES = 1_048_576; // 1 MiB cap to protect 512Mi Cloud Run container
+
+function sanitizeHttpUrl(raw: string, fallback: string): string {
+  try {
+    const parsed = new URL(raw.trim());
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return parsed.toString();
+    }
+  } catch {
+    // fall through to fallback
+  }
+  return fallback;
+}
+
+function assertSafeFeedUrl(raw: string): void {
+  const parsed = new URL(raw);
+  if (parsed.protocol !== "https:") {
+    throw new Error(`Feed URL must use HTTPS: ${raw}`);
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (
+    host === "localhost" ||
+    host === "::1" ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal") ||
+    /^(127\.|10\.|192\.168\.|169\.254\.|0\.|172\.(1[6-9]|2\d|3[0-1])\.)/.test(host)
+  ) {
+    throw new Error(`Blocked non-public feed host: ${host}`);
+  }
+}
+
+async function readBoundedText(res: Response, maxBytes: number): Promise<string> {
+  const contentLength = Number(res.headers.get("content-length") ?? "0");
+  if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+    throw new Error(`Feed response exceeded ${maxBytes} byte limit`);
+  }
+  if (!res.body) return "";
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel();
+      throw new Error(`Feed stream exceeded ${maxBytes} byte limit`);
+    }
+    chunks.push(value);
+  }
+  const combined = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    combined.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder().decode(combined);
+}
+
 /**
  * Defensive RSS / Atom XML sanitizer & lightweight parser.
  * Handles unescaped ampersands, CDATA blocks, missing pubDates, and truncated HTML.
@@ -123,10 +182,11 @@ export function parseRssOrAtomDefensive(
   for (let idx = 0; idx < entryMatches.length; idx++) {
     const block = entryMatches[idx][1] ?? "";
     const title = decodeXmlText(extractTag(block, "title")) || "Untitled Feed Item";
-    const link =
+    const rawLink =
       extractTag(block, "link") ||
       extractAttr(block, "link", "href") ||
       source.url;
+    const link = sanitizeHttpUrl(rawLink, source.url);
     const rawDate =
       extractTag(block, "pubDate") ||
       extractTag(block, "published") ||
@@ -376,11 +436,15 @@ export async function runLiveIngestionPipeline(options?: {
   for (const src of sources) {
     const t0 = Date.now();
     try {
+      assertSafeFeedUrl(src.url);
       const res = await fetch(src.url, {
         headers: { "User-Agent": "DailyBugleWorkbench/1.0" },
         signal: AbortSignal.timeout(8000),
       });
-      const xml = await res.text();
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status} fetching ${src.name}`);
+      }
+      const xml = await readBoundedText(res, MAX_FEED_BYTES);
       const parsed = parseRssOrAtomDefensive(xml, src, windowHours).slice(0, 3);
       rawItems.push(...parsed);
       pushStep(

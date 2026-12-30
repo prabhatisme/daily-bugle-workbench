@@ -38,6 +38,18 @@ function badgeToneForStatus(status: string): string {
   }
 }
 
+function safeHttpUrl(rawUrl: string): string | null {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+      return parsed.toString();
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 function renderInlineCode(text: string) {
   const parts = text.split(/(`[^`]+`)/g);
   return parts.map((part, idx) => {
@@ -248,14 +260,23 @@ export function DailyEditionTab({ articles, editionDate }: Props) {
                     {drawerArticle.rawSource.sourceName} (
                     {drawerArticle.rawSource.sourceKind.toUpperCase()})
                   </span>
-                  <a
-                    href={drawerArticle.rawSource.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-stone-800 underline hover:text-stone-950 dark:text-zinc-200"
-                  >
-                    Source URL <ExternalLink className="h-3 w-3" />
-                  </a>
+                  {(() => {
+                    const safeUrl = safeHttpUrl(drawerArticle.rawSource.url);
+                    return safeUrl ? (
+                      <a
+                        href={safeUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-stone-800 underline hover:text-stone-950 dark:text-zinc-200"
+                      >
+                        Source URL <ExternalLink className="h-3 w-3" />
+                      </a>
+                    ) : (
+                      <span className="text-stone-400 dark:text-zinc-500">
+                        Invalid URL
+                      </span>
+                    );
+                  })()}
                 </div>
                 <p className="mt-2 text-xs text-stone-500 dark:text-zinc-400">
                   Original title:{" "}

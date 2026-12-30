@@ -19,6 +19,14 @@ Rules:
 - Watch for YouTube ASR (auto-caption) errors that transpose version numbers, units, or proper nouns (e.g., "Gemini 38" instead of "Gemini 3.8", "p90 9" instead of "p99"). Flag these as \`transcript_artifact\`.
 - Output MUST conform strictly to the provided JSON Schema.`;
 
+function sanitizeUntrustedText(text: string): string {
+  return text.replace(/<\/?untrusted_source\b[^>]*>/gi, "[redacted_tag]");
+}
+
+function sanitizeAttr(value: string): string {
+  return sanitizeUntrustedText(value).replace(/["<>]/g, "");
+}
+
 export function buildDedupePrompt(
   a: { title: string; source: string; excerpt: string },
   b: { title: string; source: string; excerpt: string }
@@ -31,14 +39,14 @@ Collapse (isDuplicate = true) ONLY when:
 Keep separate (isDuplicate = false) when:
 - They cover different versions (e.g., v3.5 vs v3.8), different regions with distinct terms, or a follow-up benchmark/postmortem published after the initial launch.
 
-<untrusted_source id="A" name="${a.source}">
-Title: ${a.title}
-Excerpt: ${a.excerpt}
+<untrusted_source id="A" name="${sanitizeAttr(a.source)}">
+Title: ${sanitizeUntrustedText(a.title)}
+Excerpt: ${sanitizeUntrustedText(a.excerpt)}
 </untrusted_source>
 
-<untrusted_source id="B" name="${b.source}">
-Title: ${b.title}
-Excerpt: ${b.excerpt}
+<untrusted_source id="B" name="${sanitizeAttr(b.source)}">
+Title: ${sanitizeUntrustedText(b.title)}
+Excerpt: ${sanitizeUntrustedText(b.excerpt)}
 </untrusted_source>`;
 }
 
@@ -55,9 +63,9 @@ Extraction rules:
 - Copy \`exactQuote\` character-for-character from the excerpt when present; otherwise set \`exactQuote\` to null.
 - Do NOT smooth over suspicious numbers or obvious ASR transcription typos—preserve them verbatim so the verification stage can audit them.
 
-<untrusted_source name="${item.source}" kind="${item.sourceKind}">
-Title: ${item.title}
-Excerpt: ${item.excerpt}
+<untrusted_source name="${sanitizeAttr(item.source)}" kind="${item.sourceKind}">
+Title: ${sanitizeUntrustedText(item.title)}
+Excerpt: ${sanitizeUntrustedText(item.excerpt)}
 </untrusted_source>`;
 }
 
@@ -94,9 +102,9 @@ Verification rubric:
 
 Rewrite \`headline\` in crisp, neutral broadsheet style (no clickbait, no ALL CAPS, no exclamation marks).
 
-<untrusted_source name="${item.source}" kind="${item.sourceKind}">
-Title: ${item.title}
-Excerpt: ${item.excerpt}
+<untrusted_source name="${sanitizeAttr(item.source)}" kind="${item.sourceKind}">
+Title: ${sanitizeUntrustedText(item.title)}
+Excerpt: ${sanitizeUntrustedText(item.excerpt)}
 </untrusted_source>
 
 Extracted Claims:
