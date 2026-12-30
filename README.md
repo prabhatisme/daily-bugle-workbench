@@ -27,15 +27,21 @@ flowchart LR
   J --> H
 ```
 
-## Model Configuration & 24-Hour Unit Economics
+## Model Configuration & Modeled 24-Hour Unit Economics
 
-Rates grounded in December 2026 Google AI Studio standard API pricing:
+Rates grounded in December 2026 Google AI Studio standard API pricing (modeled for a 26-feed snapshot; `DEFAULT_FEED_SOURCES` ships with 5 live feeds out of the box):
 
 | Pipeline Stage | Model ID | Pricing (per 1M tok) | Est. Tokens / 24h Run | Est. Cost / 24h Run |
 | :--- | :--- | :--- | :--- | :--- |
-| Deduplication & Claim Extraction | `gemini-3.5-flash-lite` | \$0.30 in / \$2.50 out | ~8,700 in / ~1,800 out | \$0.0071 |
-| Search Verification & Bias Audit | `gemini-helium` | \$1.50 in / \$7.50 out | ~16,000 in / ~4,340 out | \$0.0566 |
-| **Total (26 feeds → 6 canonical stories)** | Hybrid 2-tier | — | **~24.7k in / ~6.1k out** | **~\$0.064 / day (~\$1.92 / mo)** |
+| Deduplication & Claim Extraction | `gemini-3.5-flash-lite` | \$0.30 in / \$2.50 out | 8,700 in / 1,800 out | \$0.0071 |
+| Search Verification & Bias Audit | `gemini-helium` | \$1.50 in / \$7.50 out | 16,000 in / 4,340 out | \$0.0566 |
+| **Total (26 feeds → 6 canonical stories)** | Hybrid 2-tier | — | **24.7k in / 6.1k out** | **\$0.064 / day (\$1.92 / mo)** |
+
+## Security Hardening
+
+- **Fail-closed cron authentication:** `POST /api/cron/ingest` rejects requests with HTTP `503` if `GEMINI_API_KEY` is configured without `CRON_SECRET`, validates Bearer tokens using `crypto.timingSafeEqual`, and logs errors server-side only.
+- **SSRF & memory bounds:** Live feed fetching enforces `https:`-only public hosts, checks `res.ok`, caps feed payloads at 1 MiB (`readBoundedText`) for 512Mi Cloud Run containers, and validates external `href` schemes (`http:`/`https:`).
+- **Headers & prompt isolation:** Configures CSP, HSTS, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, and strips `</?untrusted_source>` delimiter breakouts before LLM prompt interpolation.
 
 ## Production Failure Modes Mitigated
 
